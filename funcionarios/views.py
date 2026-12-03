@@ -668,25 +668,9 @@ def view_painel_banco_folgas(request):
         for p in profs:
             k = (ct_prof.id, p.pk)
             fs = mapa_folgas.get(k, [])
-
-            def _get_m(x):
-                if x.minutos > 0: return x.minutos
-                if x.tempos_aula > 0: return int(float(x.tempos_aula) * 50)
-                return int(float(x.dias) * 200)
-
-            cred_min = sum(_get_m(x) for x in fs if x.tipo == 'credito')
-            usuf_min = sum(_get_m(x) for x in fs if x.tipo == 'usufruido')
-            saldo_min = cred_min - usuf_min
-
-            t_cred = round(cred_min / 50.0, 1)
-            t_usuf = round(usuf_min / 50.0, 1)
-            t_saldo = round(abs(saldo_min) / 50.0, 1)
-            if saldo_min < 0:
-                t_saldo = -t_saldo
-
-            cred = sum(float(x.dias) for x in fs if x.tipo == 'credito')
-            usuf = sum(float(x.dias) for x in fs if x.tipo == 'usufruido')
-            saldo = cred - usuf
+            saldos = OcorrenciaFolgaServidor.calcular_saldos_professor(fs)
+            is_devedor = (saldos['saldo_dias'] < 0) or (saldos['saldo_min'] < 0)
+            is_positivo = (not is_devedor) and ((saldos['saldo_dias'] > 0) or (saldos['saldo_min'] > 0))
             ult_data = fs[0].data_ocorrencia if fs else None
             lista_servidores.append({
                 'pk': p.pk,
@@ -700,16 +684,21 @@ def view_painel_banco_folgas(request):
                 'matricula_2': p.matricula_acumulacao,
                 'tem_duas_matriculas': p.tem_multiplos_vinculos_na_escola,
                 'cargo': p.disciplina_ingresso or p.cargo or 'Docente',
-                'creditos': cred,
-                'usufruidos': usuf,
-                'saldo': saldo,
-                'cred_min': cred_min,
-                'usuf_min': usuf_min,
-                'saldo_min': saldo_min,
-                't_cred': int(t_cred) if t_cred == int(t_cred) else t_cred,
-                't_usuf': int(t_usuf) if t_usuf == int(t_usuf) else t_usuf,
-                't_saldo': int(t_saldo) if t_saldo == int(t_saldo) else t_saldo,
+                'creditos': saldos['cred_dias'],
+                'usufruidos': saldos['usuf_dias'],
+                'saldo': saldos['saldo_dias'],
+                'tem_mov_dias': saldos['tem_mov_dias'],
+                'cred_min': saldos['cred_min'],
+                'usuf_min': saldos['usuf_min'],
+                'saldo_min': saldos['saldo_min'],
+                't_cred': saldos['t_cred'],
+                't_usuf': saldos['t_usuf'],
+                't_saldo': saldos['t_saldo'],
+                'tem_mov_tempos': saldos['tem_mov_tempos'],
                 'is_professor': True,
+                'is_devedor': is_devedor,
+                'is_positivo': is_positivo,
+                'is_zerado': (not is_devedor and not is_positivo),
                 'total_lancamentos': len(fs),
                 'ultima_data': ult_data,
                 'url_pasta': f"/professores/{p.pk}/",
@@ -723,9 +712,9 @@ def view_painel_banco_folgas(request):
         for a in adms:
             k = (ct_adm.id, a.pk)
             fs = mapa_folgas.get(k, [])
-            cred = sum(float(x.dias) for x in fs if x.tipo == 'credito')
-            usuf = sum(float(x.dias) for x in fs if x.tipo == 'usufruido')
-            saldo = cred - usuf
+            cred = round(sum(float(x.dias) for x in fs if x.tipo == 'credito'), 1)
+            usuf = round(sum(float(x.dias) for x in fs if x.tipo == 'usufruido'), 1)
+            saldo = round(cred - usuf, 1)
             ult_data = fs[0].data_ocorrencia if fs else None
             lista_servidores.append({
                 'pk': a.pk,
@@ -742,6 +731,18 @@ def view_painel_banco_folgas(request):
                 'creditos': cred,
                 'usufruidos': usuf,
                 'saldo': saldo,
+                'tem_mov_dias': True,
+                'cred_min': 0,
+                'usuf_min': 0,
+                'saldo_min': 0,
+                't_cred': 0,
+                't_usuf': 0,
+                't_saldo': 0,
+                'tem_mov_tempos': False,
+                'is_professor': False,
+                'is_devedor': saldo < 0,
+                'is_positivo': saldo > 0,
+                'is_zerado': saldo == 0,
                 'total_lancamentos': len(fs),
                 'ultima_data': ult_data,
                 'url_pasta': f"/funcionarios/administrativos/{a.pk}/",
@@ -755,9 +756,9 @@ def view_painel_banco_folgas(request):
         for t in tercs:
             k = (ct_terc.id, t.pk)
             fs = mapa_folgas.get(k, [])
-            cred = sum(float(x.dias) for x in fs if x.tipo == 'credito')
-            usuf = sum(float(x.dias) for x in fs if x.tipo == 'usufruido')
-            saldo = cred - usuf
+            cred = round(sum(float(x.dias) for x in fs if x.tipo == 'credito'), 1)
+            usuf = round(sum(float(x.dias) for x in fs if x.tipo == 'usufruido'), 1)
+            saldo = round(cred - usuf, 1)
             ult_data = fs[0].data_ocorrencia if fs else None
             lista_servidores.append({
                 'pk': t.pk,
@@ -774,21 +775,43 @@ def view_painel_banco_folgas(request):
                 'creditos': cred,
                 'usufruidos': usuf,
                 'saldo': saldo,
+                'tem_mov_dias': True,
+                'cred_min': 0,
+                'usuf_min': 0,
+                'saldo_min': 0,
+                't_cred': 0,
+                't_usuf': 0,
+                't_saldo': 0,
+                'tem_mov_tempos': False,
+                'is_professor': False,
+                'is_devedor': saldo < 0,
+                'is_positivo': saldo > 0,
+                'is_zerado': saldo == 0,
                 'total_lancamentos': len(fs),
                 'ultima_data': ult_data,
                 'url_pasta': f"/funcionarios/terceirizados/{t.pk}/",
             })
 
-    # Métricas gerais da listagem
+    # Métricas gerais da listagem (Dias e Tempos contabilizados separadamente)
     total_geral = len(lista_servidores)
-    devedores_todos = [s for s in lista_servidores if s['saldo'] < 0]
-    positivos_todos = [s for s in lista_servidores if s['saldo'] > 0]
-    zerados_todos = [s for s in lista_servidores if s['saldo'] == 0]
+    devedores_todos = [s for s in lista_servidores if s['is_devedor']]
+    positivos_todos = [s for s in lista_servidores if s['is_positivo']]
+    zerados_todos = [s for s in lista_servidores if s['is_zerado']]
 
     qtd_devedores = len(devedores_todos)
-    dias_totais_devidos = abs(sum(s['saldo'] for s in devedores_todos))
+    dias_totais_devidos = round(sum(abs(s['saldo']) for s in lista_servidores if s['saldo'] < 0), 1)
+    min_totais_devidos = sum(abs(s['saldo_min']) for s in lista_servidores if s['saldo_min'] < 0)
+    tempos_totais_devidos = round(min_totais_devidos / 50.0, 1)
+    if tempos_totais_devidos == int(tempos_totais_devidos):
+        tempos_totais_devidos = int(tempos_totais_devidos)
+
     qtd_positivos = len(positivos_todos)
-    dias_totais_credito = sum(s['saldo'] for s in positivos_todos)
+    dias_totais_credito = round(sum(s['saldo'] for s in lista_servidores if s['saldo'] > 0), 1)
+    min_totais_credito = sum(s['saldo_min'] for s in lista_servidores if s['saldo_min'] > 0)
+    tempos_totais_credito = round(min_totais_credito / 50.0, 1)
+    if tempos_totais_credito == int(tempos_totais_credito):
+        tempos_totais_credito = int(tempos_totais_credito)
+
     qtd_zerados = len(zerados_todos)
 
     # Aplicação do filtro de status
@@ -803,9 +826,9 @@ def view_painel_banco_folgas(request):
 
     # Ordenação
     if filtro_ordem == 'devedores_primeiro':
-        lista_servidores.sort(key=lambda x: (x['saldo'], x['nome']))
+        lista_servidores.sort(key=lambda x: (0 if x['is_devedor'] else (2 if x['is_positivo'] else 1), x['saldo'], x['saldo_min'], x['nome']))
     elif filtro_ordem == 'positivos_primeiro':
-        lista_servidores.sort(key=lambda x: (-x['saldo'], x['nome']))
+        lista_servidores.sort(key=lambda x: (0 if x['is_positivo'] else (2 if x['is_devedor'] else 1), -x['saldo'], -x['saldo_min'], x['nome']))
     elif filtro_ordem == 'nome_asc':
         lista_servidores.sort(key=lambda x: x['nome'])
     elif filtro_ordem == 'movimentacao':
@@ -820,8 +843,12 @@ def view_painel_banco_folgas(request):
         'total_geral': total_geral,
         'qtd_devedores': qtd_devedores,
         'dias_totais_devidos': dias_totais_devidos,
+        'tempos_totais_devidos': tempos_totais_devidos,
+        'min_totais_devidos': min_totais_devidos,
         'qtd_positivos': qtd_positivos,
         'dias_totais_credito': dias_totais_credito,
+        'tempos_totais_credito': tempos_totais_credito,
+        'min_totais_credito': min_totais_credito,
         'qtd_zerados': qtd_zerados,
     })
 

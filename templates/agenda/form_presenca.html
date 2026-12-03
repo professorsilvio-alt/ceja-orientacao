@@ -248,23 +248,21 @@
       const m = mins % 60;
       const hm = h > 0 ? (m > 0 ? `${h}h${m}m` : `${h}h`) : `${mins}m`;
       if (calcPreviewProf) calcPreviewProf.innerHTML = `👉 <strong>${qtd} tempo(s)</strong> = <strong>${mins} min</strong> no banco (${hm}).`;
-      if (inputDias) inputDias.value = (qtd / 4).toFixed(1);
+      if (inputDias) inputDias.value = 0;
     } else if (u === 'minutos') {
       if (spanUnidadeProf) spanUnidadeProf.textContent = 'minuto(s)';
       const tempos = (qtd / 50).toFixed(1).replace('.0', '');
       if (calcPreviewProf) calcPreviewProf.innerHTML = `👉 <strong>${qtd} min</strong> = <strong>${tempos} tempo(s)</strong> de 50 min.`;
-      if (inputDias) inputDias.value = (qtd / 200).toFixed(1);
+      if (inputDias) inputDias.value = 0;
     } else if (u === 'horas') {
       if (spanUnidadeProf) spanUnidadeProf.textContent = 'hora(s)';
       const mins = Math.round(qtd * 60);
       const tempos = (mins / 50).toFixed(1).replace('.0', '');
       if (calcPreviewProf) calcPreviewProf.innerHTML = `👉 <strong>${qtd}h</strong> = <strong>${mins} min</strong> (${tempos} tempos).`;
-      if (inputDias) inputDias.value = (mins / 200).toFixed(1);
+      if (inputDias) inputDias.value = 0;
     } else {
       if (spanUnidadeProf) spanUnidadeProf.textContent = 'dia(s)';
-      const tempos = qtd * 4;
-      const mins = tempos * 50;
-      if (calcPreviewProf) calcPreviewProf.innerHTML = `👉 <strong>${qtd} dia(s)</strong> = ~<strong>${tempos} tempos</strong> (${mins} min).`;
+      if (calcPreviewProf) calcPreviewProf.innerHTML = `👉 <strong>${qtd} dia(s) inteiro(s)</strong> (contabilizado em dias, sem conversão para tempos de aula).`;
       if (inputDias) inputDias.value = qtd;
     }
   }

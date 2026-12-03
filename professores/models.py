@@ -1096,14 +1096,46 @@ class OcorrenciaFolgaServidor(models.Model):
         return self.content_type.model == 'professor'
 
     @property
+    def is_em_dias(self):
+        """Retorna True quando o lançamento foi feito em dias (não deve ser convertido para tempos de aula)."""
+        if self.unidade in ('dias', 'dia_inteiro'):
+            return True
+        if not self.is_professor:
+            return True
+        if not self.unidade and self.tempos_aula == 0 and self.minutos == 0:
+            return True
+        return False
+
+    @property
+    def quantidade_original(self):
+        """Retorna a quantidade na unidade original do lançamento (usada no formulário de edição)."""
+        if self.is_em_dias:
+            d = float(self.dias)
+            return int(d) if d == int(d) else d
+        if self.unidade == 'minutos' and self.minutos > 0:
+            return self.minutos
+        if self.unidade == 'horas' and self.minutos > 0:
+            h = round(self.minutos / 60.0, 2)
+            return int(h) if h == int(h) else h
+        t = float(self.tempos_aula) if self.tempos_aula > 0 else round(self.minutos / 50.0, 1)
+        return int(t) if t == int(t) else t
+
+    @property
     def rotulo_tempo(self):
-        """Retorna formato textual adaptado para professor (tempos e minutos) ou outros servidores (dias)."""
+        """
+        Retorna formato textual respeitando estritamente a unidade de lançamento:
+        - Lançamentos em dias (mesmo para professores) permanecem em dia(s), sem conversão para tempos de aula.
+        - Lançamentos em tempos/minutos/horas para professores exibem tempo(s) e minutos (50 min/tempo).
+        """
+        if self.is_em_dias:
+            d = float(self.dias)
+            d_str = f"{int(d)}" if d == int(d) else f"{d:.1f}"
+            return f"{d_str} dia" if d == 1 else f"{d_str} dias"
+
         if self.is_professor or self.tempos_aula > 0 or self.minutos > 0:
             m = self.minutos
             if m <= 0 and self.tempos_aula > 0:
                 m = int(float(self.tempos_aula) * 50)
-            elif m <= 0 and self.dias > 0:
-                m = int(float(self.dias) * 200)
 
             t = float(self.tempos_aula) if self.tempos_aula > 0 else round(m / 50.0, 1)
             t_str = f"{int(t)} tempo(s)" if t == int(t) else f"{t} tempos"
@@ -1115,7 +1147,57 @@ class OcorrenciaFolgaServidor(models.Model):
                 return f"{t_str} ({m} min • {hm})"
             else:
                 return f"{t_str} ({m} min)"
-        return f"{self.dias} dia(s)"
+        d = float(self.dias)
+        d_str = f"{int(d)}" if d == int(d) else f"{d:.1f}"
+        return f"{d_str} dia" if d == 1 else f"{d_str} dias"
+
+    @staticmethod
+    def calcular_saldos_professor(folgas):
+        """
+        Calcula de forma independente os saldos de um professor:
+        - Dias (lançamentos com unidade em dias/dia_inteiro) -> NUNCA convertidos para tempos
+        - Tempos/Minutos (lançamentos em tempos, minutos ou horas) -> NUNCA convertidos para dias
+        """
+        def _fmt_num(val):
+            v = round(float(val), 1)
+            return int(v) if v == int(v) else v
+
+        def _get_m(f):
+            if f.minutos > 0:
+                return f.minutos
+            if f.tempos_aula > 0:
+                return int(float(f.tempos_aula) * 50)
+            return 0
+
+        fs_dias = [f for f in folgas if f.is_em_dias]
+        fs_tempos = [f for f in folgas if not f.is_em_dias]
+
+        cred_dias = round(sum(float(f.dias) for f in fs_dias if f.tipo == 'credito'), 1)
+        usuf_dias = round(sum(float(f.dias) for f in fs_dias if f.tipo == 'usufruido'), 1)
+        saldo_dias = round(cred_dias - usuf_dias, 1)
+
+        cred_min = sum(_get_m(f) for f in fs_tempos if f.tipo == 'credito')
+        usuf_min = sum(_get_m(f) for f in fs_tempos if f.tipo == 'usufruido')
+        saldo_min = cred_min - usuf_min
+
+        t_cred = _fmt_num(cred_min / 50.0)
+        t_usuf = _fmt_num(usuf_min / 50.0)
+        t_saldo_abs = _fmt_num(abs(saldo_min) / 50.0)
+        t_saldo = -t_saldo_abs if saldo_min < 0 else t_saldo_abs
+
+        return {
+            'cred_dias': _fmt_num(cred_dias),
+            'usuf_dias': _fmt_num(usuf_dias),
+            'saldo_dias': _fmt_num(saldo_dias),
+            'tem_mov_dias': len(fs_dias) > 0,
+            'cred_min': cred_min,
+            'usuf_min': usuf_min,
+            'saldo_min': saldo_min,
+            't_cred': t_cred,
+            't_usuf': t_usuf,
+            't_saldo': t_saldo,
+            'tem_mov_tempos': len(fs_tempos) > 0,
+        }
 
     def __str__(self):
         return f"{self.get_tipo_display()} - {self.rotulo_tempo} ({self.motivo})"

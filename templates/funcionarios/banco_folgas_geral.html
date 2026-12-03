@@ -310,7 +310,7 @@
         </div>
         <div class="kpi-number text-danger">{{ qtd_devedores }}</div>
         <div class="kpi-sub">
-          <strong>{{ dias_totais_devidos|floatformat:1 }} dia(s)</strong> devidos à escola
+          <strong>{{ dias_totais_devidos|floatformat:1 }} dia(s)</strong>{% if tempos_totais_devidos > 0 %} • <strong>{{ tempos_totais_devidos }} tempo(s)</strong>{% endif %} devidos à escola
         </div>
       </a>
     </div>
@@ -324,7 +324,7 @@
         </div>
         <div class="kpi-number text-success">{{ qtd_positivos }}</div>
         <div class="kpi-sub">
-          <strong>+{{ dias_totais_credito|floatformat:1 }} dia(s)</strong> acumulados a gozar
+          <strong>+{{ dias_totais_credito|floatformat:1 }} dia(s)</strong>{% if tempos_totais_credito > 0 %} • <strong>+{{ tempos_totais_credito }} tempo(s)</strong>{% endif %} acumulados a gozar
         </div>
       </a>
     </div>
@@ -471,11 +471,16 @@
           <!-- Créditos (+) -->
           <td class="text-center">
             {% if s.tipo_categoria == 'professor' %}
-              {% if s.cred_min > 0 %}
-                <span class="fw-bold text-success font-monospace" style="font-size:0.95rem;">+{{ s.t_cred }} tempos</span>
-                <small class="text-muted d-block font-monospace" style="font-size:0.75rem;">+{{ s.cred_min }} min</small>
+              {% if s.creditos > 0 or s.cred_min > 0 %}
+                {% if s.creditos > 0 %}
+                  <div class="fw-bold text-success font-monospace" style="font-size:0.92rem;">+{{ s.creditos }} dia(s)</div>
+                {% endif %}
+                {% if s.cred_min > 0 %}
+                  <div class="fw-bold text-success font-monospace" style="font-size:0.88rem;">+{{ s.t_cred }} tempo(s)</div>
+                  <small class="text-muted d-block font-monospace" style="font-size:0.72rem;">+{{ s.cred_min }} min</small>
+                {% endif %}
               {% else %}
-                <span class="text-muted font-monospace" style="font-size:0.85rem;">0 tempos</span>
+                <span class="text-muted font-monospace" style="font-size:0.85rem;">0</span>
               {% endif %}
             {% else %}
               {% if s.creditos > 0 %}
@@ -489,11 +494,16 @@
           <!-- Usufruídas (-) -->
           <td class="text-center">
             {% if s.tipo_categoria == 'professor' %}
-              {% if s.usuf_min > 0 %}
-                <span class="fw-bold text-danger font-monospace" style="font-size:0.95rem;">-{{ s.t_usuf }} tempos</span>
-                <small class="text-muted d-block font-monospace" style="font-size:0.75rem;">-{{ s.usuf_min }} min</small>
+              {% if s.usufruidos > 0 or s.usuf_min > 0 %}
+                {% if s.usufruidos > 0 %}
+                  <div class="fw-bold text-danger font-monospace" style="font-size:0.92rem;">-{{ s.usufruidos }} dia(s)</div>
+                {% endif %}
+                {% if s.usuf_min > 0 %}
+                  <div class="fw-bold text-danger font-monospace" style="font-size:0.88rem;">-{{ s.t_usuf }} tempo(s)</div>
+                  <small class="text-muted d-block font-monospace" style="font-size:0.72rem;">-{{ s.usuf_min }} min</small>
+                {% endif %}
               {% else %}
-                <span class="text-muted font-monospace" style="font-size:0.85rem;">0 tempos</span>
+                <span class="text-muted font-monospace" style="font-size:0.85rem;">0</span>
               {% endif %}
             {% else %}
               {% if s.usufruidos > 0 %}
@@ -507,17 +517,42 @@
           <!-- Saldo Atual (Badge de Alto Impacto) -->
           <td class="text-center">
             {% if s.tipo_categoria == 'professor' %}
-              {% if s.saldo_min < 0 %}
-                <span class="badge-saldo-devedor" title="Este professor deve horas/tempos à escola">
-                  <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ s.t_saldo }} tempo(s) ({{ s.saldo_min }} min) • DEVE
-                </span>
-              {% elif s.saldo_min > 0 %}
-                <span class="badge-saldo-positivo" title="Este professor possui crédito de tempos/horas acumulado">
-                  <i class="bi bi-check-circle-fill me-1"></i>+{{ s.t_saldo }} tempo(s) (+{{ s.saldo_min }} min) • CRÉDITO
-                </span>
+              {% if s.tem_mov_dias or s.tem_mov_tempos %}
+                <div class="d-flex flex-column align-items-center gap-1">
+                  {% if s.tem_mov_dias %}
+                    {% if s.saldo < 0 %}
+                      <span class="badge-saldo-devedor" title="Saldo em dias (sem conversão para tempos)">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ s.saldo }} dia(s) • DEVE
+                      </span>
+                    {% elif s.saldo > 0 %}
+                      <span class="badge-saldo-positivo" title="Saldo em dias (sem conversão para tempos)">
+                        <i class="bi bi-check-circle-fill me-1"></i>+{{ s.saldo }} dia(s) • CRÉDITO
+                      </span>
+                    {% else %}
+                      <span class="badge-saldo-zerado" title="Saldo em dias quitado">
+                        <i class="bi bi-dash-circle me-1"></i>0 dia(s) • QUITADO
+                      </span>
+                    {% endif %}
+                  {% endif %}
+                  {% if s.tem_mov_tempos %}
+                    {% if s.saldo_min < 0 %}
+                      <span class="badge-saldo-devedor" title="Este professor deve tempos/minutos à escola">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ s.t_saldo }} tempo(s) ({{ s.saldo_min }} min) • DEVE
+                      </span>
+                    {% elif s.saldo_min > 0 %}
+                      <span class="badge-saldo-positivo" title="Este professor possui crédito de tempos/horas acumulado">
+                        <i class="bi bi-check-circle-fill me-1"></i>+{{ s.t_saldo }} tempo(s) (+{{ s.saldo_min }} min) • CRÉDITO
+                      </span>
+                    {% else %}
+                      <span class="badge-saldo-zerado" title="Saldo em tempos quitado">
+                        <i class="bi bi-dash-circle me-1"></i>0 tempos (0m) • QUITADO
+                      </span>
+                    {% endif %}
+                  {% endif %}
+                </div>
               {% else %}
                 <span class="badge-saldo-zerado" title="Saldo quitado / sem pendências">
-                  <i class="bi bi-dash-circle me-1"></i>0 tempos (0m) • QUITADO
+                  <i class="bi bi-dash-circle me-1"></i>0 • QUITADO
                 </span>
               {% endif %}
             {% else %}
@@ -722,9 +757,7 @@
     } else {
       if (span) span.textContent = 'dia(s)';
       if (isProf) {
-        const tempos = qtd * 4;
-        const mins = tempos * 50;
-        if (preview) preview.innerHTML = `👉 <strong>${qtd} dia(s)</strong> = ~<strong>${tempos} tempos</strong> (${mins} min).`;
+        if (preview) preview.innerHTML = `👉 <strong>${qtd} dia(s) inteiro(s)</strong> (contabilizado em dias, sem conversão para tempos de aula).`;
       } else {
         if (preview) preview.innerHTML = `👉 Lançamento de <strong>${qtd} dia(s) integral</strong>.`;
       }

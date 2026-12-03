@@ -102,31 +102,8 @@ def view_detalhe_professor(request, pk):
     folgas = OcorrenciaFolgaServidor.objects.filter(content_type=ct, object_id=professor.pk)
     anotacoes = AnotacaoServidor.objects.filter(content_type=ct, object_id=professor.pk)
 
-    # Cálculo em minutos e tempos de aula (50 min cada) para professores
-    def _obter_minutos(f):
-        if f.minutos > 0:
-            return f.minutos
-        if f.tempos_aula > 0:
-            return int(float(f.tempos_aula) * 50)
-        return int(float(f.dias) * 200)
-
-    total_creditos_min = sum(_obter_minutos(f) for f in folgas if f.tipo == 'credito')
-    total_usufruidos_min = sum(_obter_minutos(f) for f in folgas if f.tipo == 'usufruido')
-    saldo_min = total_creditos_min - total_usufruidos_min
-
-    def _fmt_t(m):
-        t = round(m / 50.0, 1)
-        return int(t) if t == int(t) else t
-
-    total_creditos_tempos = _fmt_t(total_creditos_min)
-    total_usufruidos_tempos = _fmt_t(total_usufruidos_min)
-    saldo_tempos = _fmt_t(abs(saldo_min))
-    if saldo_min < 0:
-        saldo_tempos = -saldo_tempos
-
-    total_creditos = sum(f.dias for f in folgas if f.tipo == 'credito')
-    total_usufruidos = sum(f.dias for f in folgas if f.tipo == 'usufruido')
-    saldo_folgas = total_creditos - total_usufruidos
+    # Cálculo separado: Dias (sem conversão para tempos) e Tempos/Minutos (50 min cada)
+    saldos = OcorrenciaFolgaServidor.calcular_saldos_professor(folgas)
 
     return render(request, 'professores/detalhe.html', {
         'professor': professor,
@@ -134,15 +111,17 @@ def view_detalhe_professor(request, pk):
         'documentos': documentos,
         'folgas': folgas,
         'anotacoes': anotacoes,
-        'saldo_folgas': saldo_folgas,
-        'total_creditos': total_creditos,
-        'total_usufruidos': total_usufruidos,
-        'total_creditos_min': total_creditos_min,
-        'total_usufruidos_min': total_usufruidos_min,
-        'saldo_min': saldo_min,
-        'total_creditos_tempos': total_creditos_tempos,
-        'total_usufruidos_tempos': total_usufruidos_tempos,
-        'saldo_tempos': saldo_tempos,
+        'saldo_folgas': saldos['saldo_dias'],
+        'total_creditos': saldos['cred_dias'],
+        'total_usufruidos': saldos['usuf_dias'],
+        'tem_mov_dias': saldos['tem_mov_dias'],
+        'total_creditos_min': saldos['cred_min'],
+        'total_usufruidos_min': saldos['usuf_min'],
+        'saldo_min': saldos['saldo_min'],
+        'total_creditos_tempos': saldos['t_cred'],
+        'total_usufruidos_tempos': saldos['t_usuf'],
+        'saldo_tempos': saldos['t_saldo'],
+        'tem_mov_tempos': saldos['tem_mov_tempos'],
         'is_professor': True,
         'tipo_servidor': 'professor',
     })
@@ -224,14 +203,17 @@ def view_adicionar_documento_servidor(request, tipo_servidor, pk):
 
         is_prof = (tipo_servidor == 'professor')
         if is_prof:
-            if abrangencia_tipo == 'tempos':
+            if abrangencia_tipo in ('dia_inteiro', 'dias'):
+                # Lançamento em dias para professor NÃO deve ser convertido em tempos de aula
+                minutos_calc = 0
+            elif abrangencia_tipo == 'tempos':
                 minutos_calc = int(quantidade_tempo * 50)
             elif abrangencia_tipo == 'minutos':
                 minutos_calc = int(quantidade_tempo)
             elif abrangencia_tipo == 'horas':
                 minutos_calc = int(quantidade_tempo * 60)
             else:
-                minutos_calc = int(quantidade_tempo * 200) # 1 dia ~ 4 tempos
+                minutos_calc = 0
         else:
             if abrangencia_tipo == 'horas':
                 minutos_calc = int(quantidade_tempo * 60)
@@ -245,23 +227,36 @@ def view_adicionar_documento_servidor(request, tipo_servidor, pk):
 
         if lancar_banco and categoria in ('atestado', 'ausencia', 'folga'):
             if is_prof:
-                tempos_f = round(minutos_calc / 50.0, 1)
-                dias_f = round(tempos_f / 4.0, 1)
+                if abrangencia_tipo in ('dia_inteiro', 'dias'):
+                    unidade_folga = 'dias'
+                    dias_f = quantidade_tempo
+                    tempos_f = 0
+                    minutos_folga = 0
+                    d_str = f"{int(dias_f)}" if dias_f == int(dias_f) else f"{dias_f}"
+                    desc_tempo = f"{d_str} dia(s)"
+                else:
+                    unidade_folga = abrangencia_tipo
+                    tempos_f = round(minutos_calc / 50.0, 1)
+                    dias_f = 0
+                    minutos_folga = minutos_calc
+                    t_desc = f"{int(tempos_f)} tempo(s)" if tempos_f == int(tempos_f) else f"{tempos_f} tempos"
+                    desc_tempo = f"{t_desc} ({minutos_calc} min)"
             else:
+                unidade_folga = 'dias' if abrangencia_tipo in ('dia_inteiro', 'dias') else abrangencia_tipo
                 tempos_f = 0
-                dias_f = round(minutos_calc / 480.0, 1)
-
-            t_desc = f"{int(tempos_f)} tempo(s)" if tempos_f == int(tempos_f) else f"{tempos_f} tempos"
-            desc_tempo = f"{t_desc} ({minutos_calc} min)" if is_prof else f"{dias_f} dia(s)"
+                dias_f = quantidade_tempo if abrangencia_tipo in ('dia_inteiro', 'dias') else round(minutos_calc / 480.0, 1)
+                minutos_folga = minutos_calc
+                d_str = f"{int(dias_f)}" if dias_f == int(dias_f) else f"{dias_f}"
+                desc_tempo = f"{d_str} dia(s)"
 
             folga_criada = OcorrenciaFolgaServidor.objects.create(
                 content_type=ct,
                 object_id=servidor.pk,
                 tipo='usufruido' if categoria in ('atestado', 'ausencia') else 'credito',
-                unidade=abrangencia_tipo,
+                unidade=unidade_folga,
                 dias=dias_f,
-                tempos_aula=tempos_f if is_prof else 0,
-                minutos=minutos_calc,
+                tempos_aula=tempos_f,
+                minutos=minutos_folga,
                 motivo=f"{dict(DocumentoServidor.CATEGORIA_CHOICES).get(categoria, 'Documento')} — {titulo} ({desc_tempo})",
                 data_ocorrencia=data_documento,
                 observacoes=observacoes,
@@ -341,22 +336,23 @@ def view_adicionar_folga_servidor(request, tipo_servidor, pk):
 
         is_prof = (tipo_servidor == 'professor')
         if is_prof:
-            if unidade == 'tempos':
-                tempos_val = qtd
-                minutos_val = int(qtd * 50)
-                dias_val = round(qtd / 4.0, 1)
-            elif unidade == 'minutos':
-                minutos_val = int(qtd)
-                tempos_val = round(minutos_val / 50.0, 1)
-                dias_val = round(minutos_val / 200.0, 1)
-            elif unidade == 'horas':
-                minutos_val = int(qtd * 60)
-                tempos_val = round(minutos_val / 50.0, 1)
-                dias_val = round(minutos_val / 200.0, 1)
-            else: # dias
+            if unidade in ('dias', 'dia_inteiro'):
+                # Lançamento em dias para professor permanece estritamente em dias (sem conversão para tempos)
+                unidade = 'dias'
                 dias_val = qtd
-                tempos_val = round(qtd * 4.0, 1)
-                minutos_val = int(tempos_val * 50)
+                tempos_val = 0
+                minutos_val = 0
+            else:
+                dias_val = 0
+                if unidade == 'tempos':
+                    tempos_val = qtd
+                    minutos_val = int(qtd * 50)
+                elif unidade == 'minutos':
+                    minutos_val = int(qtd)
+                    tempos_val = round(minutos_val / 50.0, 1)
+                else:  # horas
+                    minutos_val = int(qtd * 60)
+                    tempos_val = round(minutos_val / 50.0, 1)
         else:
             tempos_val = 0
             if unidade == 'horas':
@@ -366,6 +362,7 @@ def view_adicionar_folga_servidor(request, tipo_servidor, pk):
                 minutos_val = int(qtd)
                 dias_val = round(minutos_val / 480.0, 1)
             else: # dias
+                unidade = 'dias'
                 dias_val = qtd
                 minutos_val = int(dias_val * 480)
 
@@ -468,14 +465,16 @@ def view_editar_documento_servidor(request, pk):
 
         is_prof = (doc.content_type.model == 'professor')
         if is_prof:
-            if abrangencia_tipo == 'tempos':
+            if abrangencia_tipo in ('dia_inteiro', 'dias'):
+                minutos_calc = 0
+            elif abrangencia_tipo == 'tempos':
                 minutos_calc = int(quantidade_tempo * 50)
             elif abrangencia_tipo == 'minutos':
                 minutos_calc = int(quantidade_tempo)
             elif abrangencia_tipo == 'horas':
                 minutos_calc = int(quantidade_tempo * 60)
             else:
-                minutos_calc = int(quantidade_tempo * 200)
+                minutos_calc = 0
         else:
             if abrangencia_tipo == 'horas':
                 minutos_calc = int(quantidade_tempo * 60)
@@ -497,18 +496,30 @@ def view_editar_documento_servidor(request, pk):
 
         if doc.ocorrencia_folga:
             folga = doc.ocorrencia_folga
-            folga.unidade = abrangencia_tipo
             folga.data_ocorrencia = data_documento
             if is_prof:
-                tempos_f = round(minutos_calc / 50.0, 1)
-                folga.tempos_aula = tempos_f
-                folga.dias = round(tempos_f / 4.0, 1)
+                if abrangencia_tipo in ('dia_inteiro', 'dias'):
+                    folga.unidade = 'dias'
+                    folga.dias = quantidade_tempo
+                    folga.tempos_aula = 0
+                    folga.minutos = 0
+                    d_str = f"{int(quantidade_tempo)}" if quantidade_tempo == int(quantidade_tempo) else f"{quantidade_tempo}"
+                    desc_tempo = f"{d_str} dia(s)"
+                else:
+                    folga.unidade = abrangencia_tipo
+                    tempos_f = round(minutos_calc / 50.0, 1)
+                    folga.tempos_aula = tempos_f
+                    folga.dias = 0
+                    folga.minutos = minutos_calc
+                    t_desc = f"{int(tempos_f)} tempo(s)" if tempos_f == int(tempos_f) else f"{tempos_f} tempos"
+                    desc_tempo = f"{t_desc} ({minutos_calc} min)"
             else:
+                folga.unidade = 'dias' if abrangencia_tipo in ('dia_inteiro', 'dias') else abrangencia_tipo
                 folga.tempos_aula = 0
-                folga.dias = round(minutos_calc / 480.0, 1)
-            folga.minutos = minutos_calc
-            t_desc = f"{int(folga.tempos_aula)} tempo(s)" if folga.tempos_aula == int(folga.tempos_aula) else f"{folga.tempos_aula} tempos"
-            desc_tempo = f"{t_desc} ({minutos_calc} min)" if is_prof else f"{folga.dias} dia(s)"
+                folga.dias = quantidade_tempo if abrangencia_tipo in ('dia_inteiro', 'dias') else round(minutos_calc / 480.0, 1)
+                folga.minutos = minutos_calc
+                d_str = f"{int(folga.dias)}" if folga.dias == int(folga.dias) else f"{folga.dias}"
+                desc_tempo = f"{d_str} dia(s)"
             folga.motivo = f"{dict(DocumentoServidor.CATEGORIA_CHOICES).get(categoria, 'Documento')} — {titulo} ({desc_tempo})"
             folga.observacoes = observacoes
             folga.save()
@@ -530,28 +541,29 @@ def view_editar_folga_servidor(request, pk):
         observacoes = request.POST.get('observacoes', '').strip()
 
         try:
-            qtd = float(request.POST.get('quantidade') or request.POST.get('dias') or folga.dias)
+            qtd = float(request.POST.get('quantidade') or request.POST.get('dias') or folga.quantidade_original)
         except (ValueError, TypeError):
-            qtd = float(folga.dias)
+            qtd = float(folga.quantidade_original)
 
         is_prof = folga.is_professor
         if is_prof:
-            if unidade == 'tempos':
-                tempos_val = qtd
-                minutos_val = int(qtd * 50)
-                dias_val = round(qtd / 4.0, 1)
-            elif unidade == 'minutos':
-                minutos_val = int(qtd)
-                tempos_val = round(minutos_val / 50.0, 1)
-                dias_val = round(minutos_val / 200.0, 1)
-            elif unidade == 'horas':
-                minutos_val = int(qtd * 60)
-                tempos_val = round(minutos_val / 50.0, 1)
-                dias_val = round(minutos_val / 200.0, 1)
-            else: # dias
+            if unidade in ('dias', 'dia_inteiro'):
+                # Lançamento em dias para professor permanece estritamente em dias (sem conversão para tempos)
+                unidade = 'dias'
                 dias_val = qtd
-                tempos_val = round(qtd * 4.0, 1)
-                minutos_val = int(tempos_val * 50)
+                tempos_val = 0
+                minutos_val = 0
+            else:
+                dias_val = 0
+                if unidade == 'tempos':
+                    tempos_val = qtd
+                    minutos_val = int(qtd * 50)
+                elif unidade == 'minutos':
+                    minutos_val = int(qtd)
+                    tempos_val = round(minutos_val / 50.0, 1)
+                else:  # horas
+                    minutos_val = int(qtd * 60)
+                    tempos_val = round(minutos_val / 50.0, 1)
         else:
             tempos_val = 0
             if unidade == 'horas':
@@ -561,6 +573,7 @@ def view_editar_folga_servidor(request, pk):
                 minutos_val = int(qtd)
                 dias_val = round(minutos_val / 480.0, 1)
             else:
+                unidade = 'dias'
                 dias_val = qtd
                 minutos_val = int(dias_val * 480)
 

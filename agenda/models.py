@@ -217,25 +217,27 @@ class RegistroPresenca(models.Model):
         unidade_reg = self.unidade_tempo or ('tempos' if is_prof else 'dias')
 
         if is_prof:
-            if unidade_reg == 'tempos':
-                tempos_val = qtd
-                minutos_val = int(qtd * 50)
-                dias_val = round(qtd / 4.0, 1)
-            elif unidade_reg == 'minutos':
-                minutos_val = int(qtd)
-                tempos_val = round(minutos_val / 50.0, 1)
-                dias_val = round(minutos_val / 200.0, 1)
-            elif unidade_reg == 'horas':
-                minutos_val = int(qtd * 60)
-                tempos_val = round(minutos_val / 50.0, 1)
-                dias_val = round(minutos_val / 200.0, 1)
-            else: # dias
+            if unidade_reg in ('dias', 'dia_inteiro'):
+                unidade_reg = 'dias'
                 dias_val = qtd
-                tempos_val = round(qtd * 4.0, 1)
-                minutos_val = int(tempos_val * 50)
+                tempos_val = 0
+                minutos_val = 0
+                d_str = f"{int(dias_val)}" if dias_val == int(dias_val) else f"{dias_val}"
+                tempo_desc = f"{d_str} dia(s)"
+            else:
+                dias_val = 0
+                if unidade_reg == 'tempos':
+                    tempos_val = qtd
+                    minutos_val = int(qtd * 50)
+                elif unidade_reg == 'minutos':
+                    minutos_val = int(qtd)
+                    tempos_val = round(minutos_val / 50.0, 1)
+                else:  # horas
+                    minutos_val = int(qtd * 60)
+                    tempos_val = round(minutos_val / 50.0, 1)
 
-            t_desc = f"{int(tempos_val)} tempo(s)" if tempos_val == int(tempos_val) else f"{tempos_val} tempos"
-            tempo_desc = f"{t_desc} ({minutos_val} min)"
+                t_desc = f"{int(tempos_val)} tempo(s)" if tempos_val == int(tempos_val) else f"{tempos_val} tempos"
+                tempo_desc = f"{t_desc} ({minutos_val} min)"
         else:
             tempos_val = 0
             if unidade_reg == 'horas':
