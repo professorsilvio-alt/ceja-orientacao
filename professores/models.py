@@ -1040,6 +1040,20 @@ class DocumentoServidor(models.Model):
             d = float(self.quantidade_tempo)
             return f"{int(d)} dia(s)" if d == int(d) else f"{d} dia(s)"
 
+    @property
+    def tamanho_arquivo(self):
+        try:
+            if self.arquivo and self.arquivo.name and self.arquivo.storage.exists(self.arquivo.name):
+                return self.arquivo.size
+        except Exception:
+            return None
+        return None
+
+    @property
+    def arquivo_invalido(self):
+        tam = self.tamanho_arquivo
+        return tam is None or tam == 0
+
     def __str__(self):
         return f"{self.titulo} ({self.get_categoria_display()})"
 

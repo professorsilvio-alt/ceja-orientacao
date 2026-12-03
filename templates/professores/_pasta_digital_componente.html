@@ -216,9 +216,6 @@
                 <span class="text-muted small">—</span>
                 {% endif %}
               </td>
-                  {{ doc.get_categoria_display }}
-                </span>
-              </td>
               <td>
                 <div style="font-weight:600;">{{ doc.titulo }}</div>
                 {% if doc.observacoes %}
@@ -229,9 +226,23 @@
                 {{ doc.criado_por.nome_completo|default:doc.criado_por.cpf|default:"Sistema" }}
               </td>
               <td>
+                {% if doc.arquivo_invalido %}
+                <div class="d-flex flex-column align-items-start gap-1">
+                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:0.72rem;">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i>Arquivo vazio / corrompido (0 bytes)
+                  </span>
+                  {% if request.user.perfil == 'diretor' or request.user.is_superuser %}
+                  <button type="button" class="btn-gestao btn-gestao-primary" style="padding:3px 9px; font-size:0.74rem;" data-bs-toggle="modal" data-bs-target="#modalEditarDoc{{ doc.pk }}">
+                    <i class="bi bi-upload me-1"></i>Reenviar arquivo
+                  </button>
+                  {% endif %}
+                </div>
+                {% else %}
                 <a href="{{ doc.arquivo.url }}" target="_blank" class="btn-gestao btn-gestao-secondary" style="padding:4px 10px; font-size:0.78rem;">
                   <i class="bi bi-file-earmark-arrow-down"></i> Baixar / Visualizar
+                  {% if doc.tamanho_arquivo %}<span style="opacity:0.7; font-size:0.7rem;">({{ doc.tamanho_arquivo|filesizeformat }})</span>{% endif %}
                 </a>
+                {% endif %}
               </td>
               <td style="text-align:right;">
                 {% if request.user.perfil == 'diretor' or request.user.is_superuser %}

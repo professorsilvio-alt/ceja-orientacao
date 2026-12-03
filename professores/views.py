@@ -150,6 +150,36 @@ def view_detalhe_professor(request, pk):
 
 # ── VIEWS DA PASTA DIGITAL DO SERVIDOR (DOCUMENTOS, FOLGAS, ANOTAÇÕES) ──────
 
+def _validar_arquivo_documento(arquivo):
+    """
+    Valida que o arquivo enviado não está vazio (0 bytes) e, se for PDF,
+    contém cabeçalho %PDF- válido, sempre reposicionando o ponteiro em 0.
+    Retorna string de erro ou None se válido.
+    """
+    if not arquivo:
+        return 'Por favor, selecione um arquivo.'
+    if getattr(arquivo, 'size', 0) == 0:
+        return (
+            'O arquivo selecionado está vazio (0 bytes) e não pôde ser salvo. '
+            'Verifique se o PDF original abre normalmente no seu computador (ou se já foi sincronizado no Google Drive) e tente novamente.'
+        )
+    nome_lower = (getattr(arquivo, 'name', '') or '').lower()
+    if nome_lower.endswith('.pdf'):
+        try:
+            cabecalho = arquivo.read(1024)
+            if b'%PDF-' not in cabecalho:
+                return (
+                    'O arquivo PDF selecionado está corrompido ou inválido (sem assinatura PDF). '
+                    'Verifique o arquivo original no seu computador antes de reenviar.'
+                )
+        finally:
+            try:
+                arquivo.seek(0)
+            except Exception:
+                pass
+    return None
+
+
 @login_required
 def view_adicionar_documento_servidor(request, tipo_servidor, pk):
     """Adiciona documento (atestado, licença, CI) à pasta digital do servidor."""
@@ -162,6 +192,11 @@ def view_adicionar_documento_servidor(request, tipo_servidor, pk):
 
         if not titulo or not arquivo:
             messages.error(request, 'Por favor, informe o título e selecione o arquivo.')
+            return redirect(request.META.get('HTTP_REFERER', 'dashboard'))
+
+        erro_arq = _validar_arquivo_documento(arquivo)
+        if erro_arq:
+            messages.error(request, erro_arq)
             return redirect(request.META.get('HTTP_REFERER', 'dashboard'))
 
         if tipo_servidor == 'professor':
@@ -418,6 +453,12 @@ def view_editar_documento_servidor(request, pk):
         if not titulo:
             messages.error(request, 'O título não pode ficar em branco.')
             return redirect(request.META.get('HTTP_REFERER', 'dashboard'))
+
+        if arquivo:
+            erro_arq = _validar_arquivo_documento(arquivo)
+            if erro_arq:
+                messages.error(request, erro_arq)
+                return redirect(request.META.get('HTTP_REFERER', 'dashboard'))
 
         abrangencia_tipo = request.POST.get('abrangencia_tipo', doc.abrangencia_tipo)
         try:
