@@ -394,12 +394,12 @@ class AgendaAtendimentoProfessor(models.Model):
         verbose_name='Professor (Cadastro)'
     )
     nome_professor = models.CharField(
-        max_length=150,
+        max_length=200,
         verbose_name='Nome do Professor (como exibido ao aluno)',
         help_text='Ex: Prof. Vitor, Prof. Fernando, Prof.ª Viviane'
     )
     disciplina = models.CharField(
-        max_length=150,
+        max_length=500,
         blank=True,
         verbose_name='Disciplina(s)',
         help_text='Ex: Matemática, Filosofia & Sociologia, História'
@@ -417,7 +417,7 @@ class AgendaAtendimentoProfessor(models.Model):
         verbose_name='Horário de Término (Opcional)'
     )
     titulo = models.CharField(
-        max_length=255,
+        max_length=500,
         blank=True,
         verbose_name='Mensagem / Descrição no Calendário',
         help_text='Deixe em branco para gerar automaticamente (Ex: Não haverá atendimento com o Prof. ...)'
@@ -453,7 +453,7 @@ class AgendaAtendimentoProfessor(models.Model):
             self.nome_professor = f'{prefixo} {primeiro}'
         if self.professor and not self.disciplina:
             discs = list(self.professor.disciplinas_lecionadas.values_list('nome', flat=True))
-            self.disciplina = ' & '.join(discs) if discs else (self.professor.disciplina_ingresso or '')
+            self.disciplina = (' & '.join(discs) if discs else (self.professor.disciplina_ingresso or ''))[:500]
         if not self.titulo:
             disc_part = f' ({self.disciplina})' if self.disciplina else ''
             if self.tipo == 'ausencia':
@@ -462,6 +462,9 @@ class AgendaAtendimentoProfessor(models.Model):
                 self.titulo = f'Reposição de atendimento com {self.nome_professor}{disc_part}'
             else:
                 self.titulo = f'Alteração de atendimento com {self.nome_professor}{disc_part}'
+        self.nome_professor = (self.nome_professor or '')[:200]
+        self.disciplina = (self.disciplina or '')[:500]
+        self.titulo = (self.titulo or '')[:500]
         super().save(*args, **kwargs)
 
     def __str__(self):

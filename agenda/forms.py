@@ -267,8 +267,8 @@ class AgendaAtendimentoProfessorForm(forms.ModelForm):
                 'placeholder': 'Ex: Matemática, Filosofia & Sociologia, História'
             }),
             'data': forms.DateInput(attrs={'type': 'date', 'id': 'id_data_atend'}, format='%Y-%m-%d'),
-            'hora_inicio': forms.TimeInput(attrs={'type': 'time', 'id': 'id_hora_inicio_atend'}),
-            'hora_fim': forms.TimeInput(attrs={'type': 'time', 'id': 'id_hora_fim_atend'}),
+            'hora_inicio': forms.TimeInput(attrs={'type': 'time', 'id': 'id_hora_inicio_atend'}, format='%H:%M'),
+            'hora_fim': forms.TimeInput(attrs={'type': 'time', 'id': 'id_hora_fim_atend'}, format='%H:%M'),
             'titulo': forms.TextInput(attrs={
                 'id': 'id_titulo_atend',
                 'placeholder': 'Gerado automaticamente se deixado em branco'
@@ -284,9 +284,11 @@ class AgendaAtendimentoProfessorForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['data'].initial = timezone.now().date()
-        self.fields['data'].input_formats = ['%Y-%m-%d']
-        self.fields['repetir_ate_data'].input_formats = ['%Y-%m-%d']
+        self.fields['data'].input_formats = ['%Y-%m-%d', '%d/%m/%Y']
+        self.fields['repetir_ate_data'].input_formats = ['%Y-%m-%d', '%d/%m/%Y']
         self.fields['hora_inicio'].initial = '08:50'
+        self.fields['hora_inicio'].input_formats = ['%H:%M', '%H:%M:%S']
+        self.fields['hora_fim'].input_formats = ['%H:%M', '%H:%M:%S']
         self.fields['professor'].required = False
         self.fields['disciplina'].required = False
         self.fields['hora_fim'].required = False
